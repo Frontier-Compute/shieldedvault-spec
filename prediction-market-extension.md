@@ -442,10 +442,10 @@ This ensures:
 
 | Property | Kalshi | Polymarket | This Protocol |
 |----------|--------|------------|---------------|
-| Bet amounts | Visible to operator | Visible on-chain | Hidden (shielded) |
-| Bet sides | Visible to operator | Visible on-chain | Hidden (commitment scheme) |
+| Bet amounts | Visible to operator | Visible on-chain | Hidden from chain; visible to escrow at settlement |
+| Bet sides | Visible to operator | Visible on-chain | Hidden until settlement claim (commitment scheme) |
 | Portfolio | Visible to operator | Visible on-chain | Hidden (local vault only) |
-| P&L | Visible to operator | Visible on-chain | Hidden (local vault only) |
+| P&L | Visible to operator | Visible on-chain | Hidden from chain; escrow sees per-claim amounts |
 | Resolution | Centralized (Kalshi) | UMA oracle | FROST 2-of-3 oracle committee |
 | Resolution audit | Opaque | On-chain dispute | ZAP1 Merkle proof + evidence hash |
 | Settlement | Fiat (USD) | USDC on Polygon | ZEC on Zcash Orchard |
@@ -480,17 +480,23 @@ The commitment scheme (Section 8.3) prevents observers from learning bet sides b
 
 The market escrow address holds pooled funds between bet placement and settlement. This is the highest-value target:
 
-- Escrow key MUST be FROST 2-of-3 threshold (same or different quorum from oracle)
+- Escrow key MUST be a SEPARATE FROST 2-of-3 threshold group from the oracle committee. No key overlap between oracle and escrow quorums is permitted. This prevents colluding oracle signers from also authorizing escrow withdrawals.
 - Escrow policy MUST restrict outflows to settlement transactions only
 - ShieldedVault kill switch applies to escrow: operator can freeze funds
 
 ### 12.4 Memo Encryption
 
-Orchard memo fields are encrypted to the recipient. Only the recipient (escrow address holder) can decrypt bet memos. Chain observers see encrypted blobs. However, the escrow operator can read all bet memos. This is acceptable because:
+Orchard memo fields are encrypted to the recipient. Only the recipient (escrow address holder) can decrypt bet memos. Chain observers see encrypted blobs.
 
-- The commitment scheme hides bet sides even from the memo reader (bettor_secret is not in the memo)
-- Bet amounts in the memo are hashed, not plaintext
-- The escrow operator is the settlement system and needs memo access to process claims
+**Privacy boundary disclosure.** The escrow operator can decrypt bet memos and therefore learns bet sides and amounts at settlement time, when bettors submit claim transactions revealing their `bettor_secret`. This is a deliberate design trade-off: parimutuel payout computation requires knowing per-side pool totals, which requires the settlement system to learn individual bet outcomes.
+
+The privacy model is therefore:
+- **Hidden from chain observers:** bet amounts, sides, portfolio composition, P&L (shielded transactions)
+- **Hidden from other bettors:** same (no public order book)
+- **Visible to escrow operator at settlement:** bet side and amount per claiming bettor
+- **Not visible to escrow operator before resolution:** bet sides (commitment scheme hides sides until claim)
+
+Future work (Section 13) describes zero-knowledge settlement proofs that would remove the escrow operator from the trust boundary entirely.
 
 ### 12.5 Replay and Double-Claim
 
